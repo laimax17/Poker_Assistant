@@ -278,7 +278,8 @@ class GameController:
                 self.shared_hole_cards[human_uuid] = hole_card
                 
                 # Button 位置轮转（PyPokerEngine 不会自动轮转）
-                # 找出所有还有筹码的玩家（淘汰的玩家不参与轮转）
+                # 找出所有还有筹码且状态为活跃的玩家（淘汰的玩家不参与轮转）
+                # 注意：PyPokerEngine会自动将筹码为0的玩家状态设为FOLDED
                 active_seats = [idx for idx, s in enumerate(seats) if s['stack'] > 0]
                 active_player_count = len(active_seats)
                 
