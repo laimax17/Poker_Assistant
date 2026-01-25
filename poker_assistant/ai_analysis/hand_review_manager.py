@@ -74,6 +74,38 @@ class HandReviewManager:
             print(f"复盘分析失败: {e}")
             return None
 
+    def generate_review_prompt(self, round_state: dict, winners: list, hand_info: list, 
+                      final_hole_cards: dict, human_player_uuid: str) -> Optional[str]:
+        """
+        生成手牌复盘 Prompt (不进行 AI 分析)
+        """
+        try:
+             # 获取人类玩家的信息
+            human_hole_cards = final_hole_cards.get(human_player_uuid, [])
+            
+            # 获取其他信息
+            community_cards = round_state.get('community_card', [])
+            action_history = self._extract_action_history(round_state)
+            final_pot = round_state.get('pot', {}).get('main', {}).get('amount', 0)
+            round_count = round_state.get('round_count', 0)
+            
+            # 生成 Prompt
+            prompt = self.review_analyzer.generate_prompt(
+                round_count=round_count,
+                hole_cards=human_hole_cards,
+                community_cards=community_cards,
+                action_history=action_history,
+                winners=winners,
+                hand_info=hand_info,
+                final_pot=final_pot
+            )
+            
+            return prompt
+            
+        except Exception as e:
+            print(f"生成复盘 Prompt 失败: {e}")
+            return None
+
     def _show_loading_animation(self):
         """显示复盘加载动画"""
         animation_chars = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"]

@@ -49,34 +49,15 @@ class ReviewAnalyzer:
             复盘报告文本
         """
         try:
-            # 格式化数据
-            hole_cards_str = format_cards(hole_cards)
-            community_cards_str = format_cards(community_cards)
-            
-            # 格式化赢家
-            winners_str = ", ".join([w.get("name", "未知") for w in winners])
-            
-            # 判断结果
-            you_won = any("你" in w.get("name", "") for w in winners)
-            result = "胜利" if you_won else "失败"
-            
-            # 格式化行动历史
-            history_str = self._format_action_history(action_history)
-            
-            # 格式化手牌信息
-            hand_info_str = self._format_hand_info(hand_info)
-            
-            # 构建 prompt - 使用GTO优化版模板
-            prompt = self.prompt_manager.format_template(
-                "review_analysis_gto",
+            # 获取 Prompt
+            prompt = self.generate_prompt(
                 round_count=round_count,
-                result=result,
-                winners=winners_str,
-                hole_cards=hole_cards_str,
-                community_cards=community_cards_str,
-                final_pot=final_pot,
-                action_history=history_str,
-                hand_info=hand_info_str
+                hole_cards=hole_cards,
+                community_cards=community_cards,
+                action_history=action_history,
+                winners=winners,
+                hand_info=hand_info,
+                final_pot=final_pot
             )
             
             # 调用 LLM
@@ -92,6 +73,48 @@ class ReviewAnalyzer:
         except Exception as e:
             return f"复盘分析暂时不可用（{str(e)}）"
     
+    def generate_prompt(self,
+                        round_count: int,
+                        hole_cards: List[str],
+                        community_cards: List[str],
+                        action_history: List[Dict],
+                        winners: List[Dict],
+                        hand_info: List[Dict],
+                        final_pot: int) -> str:
+        """
+        生成复盘 Prompt
+        """
+        # 格式化数据
+        hole_cards_str = format_cards(hole_cards)
+        community_cards_str = format_cards(community_cards)
+        
+        # 格式化赢家
+        winners_str = ", ".join([w.get("name", "未知") for w in winners])
+        
+        # 判断结果
+        you_won = any("你" in w.get("name", "") for w in winners)
+        result = "胜利" if you_won else "失败"
+        
+        # 格式化行动历史
+        history_str = self._format_action_history(action_history)
+        
+        # 格式化手牌信息
+        hand_info_str = self._format_hand_info(hand_info)
+        
+        # 构建 prompt - 使用GTO优化版模板
+        prompt = self.prompt_manager.format_template(
+            "review_analysis_gto",
+            round_count=round_count,
+            result=result,
+            winners=winners_str,
+            hole_cards=hole_cards_str,
+            community_cards=community_cards_str,
+            final_pot=final_pot,
+            action_history=history_str,
+            hand_info=hand_info_str
+        )
+        
+        return prompt
     def _format_action_history(self, history: List[Dict]) -> str:
         """格式化行动历史"""
         if not history:

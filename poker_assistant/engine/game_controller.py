@@ -4,6 +4,8 @@
 """
 from typing import Optional, Callable, Dict, Any, List
 from pypokerengine.api.game import setup_config, start_poker
+import pyperclip
+
 
 from poker_assistant.engine.human_player import HumanPlayer
 from poker_assistant.engine.improved_ai_opponent import ImprovedAIOpponentPlayer as EnhancedAIOpponentPlayer
@@ -395,6 +397,7 @@ class GameController:
                         # 显示交互提示
                         print("\n💡 操作选项:")
                         print("  按 [空格键] 查看AI复盘分析")
+                        print("  按 [C键]    复制 Review Prompt")
                         print("  按 [Enter键] 直接进入下一局")
                         print("  按 [Q键] 退出游戏")
                         
@@ -436,6 +439,23 @@ class GameController:
                                     # 分析完成后，提示继续
                                     print("\n💡 按 [Enter键] 进入下一局，或按 [Q键] 退出")
                                     
+                                elif key.lower() == 'c':  # C键复制Prompt
+                                    print("\n📋 正在生成并复制 Prompt...")
+                                    prompt = self.hand_review_manager.generate_review_prompt(
+                                        round_state=round_state,
+                                        winners=winners,
+                                        hand_info=hand_info,
+                                        final_hole_cards=final_hole_cards,
+                                        human_player_uuid=self.human_player.uuid
+                                    )
+                                    if prompt:
+                                        pyperclip.copy(prompt)
+                                        print("✅ Prompt 已复制到剪贴板！")
+                                    else:
+                                        print("❌ 生成 Prompt 失败")
+                                        
+                                    print("\n💡 按 [空格]复盘 [Enter]下一局 [C]复制Prompt [Q]退出")
+                                    
                                 elif key == '\r' or key == '\n':  # Enter键
                                     print("\n🔄 进入下一局...")
                                     break
@@ -447,16 +467,30 @@ class GameController:
                                     break
                                     
                                 else:
-                                    print(f"\n❌ 无效按键 '{key}'，请按空格键、Enter键或Q键")
+                                    print(f"\n❌ 无效按键 '{key}'，请按 [空格]复盘 [Enter]下一局 [C]复制 Prompt [Q]退出")
                                     
                             except (ImportError, OSError):
                                 # 如果无法使用终端控制，回退到简单输入
-                                print("\n💡 请输入操作: [空格]复盘 [回车]下一局 [Q]退出")
+                                print("\n💡 请输入操作: [空格]复盘 [回车]下一局 [C]复制Prompt [Q]退出")
                                 user_input = input().strip().lower()
                                 
                                 if user_input == '' or user_input == 'enter':
                                     print("\n🔄 进入下一局...")
                                     break
+                                elif user_input == 'c':
+                                    print("\n📋 正在生成并复制 Prompt...")
+                                    prompt = self.hand_review_manager.generate_review_prompt(
+                                        round_state=round_state,
+                                        winners=winners,
+                                        hand_info=hand_info,
+                                        final_hole_cards=final_hole_cards,
+                                        human_player_uuid=self.human_player.uuid
+                                    )
+                                    if prompt:
+                                        pyperclip.copy(prompt)
+                                        print("✅ Prompt 已复制到剪贴板！")
+                                    else:
+                                        print("❌ 生成 Prompt 失败")
                                 elif user_input == ' ' or user_input == 'space':
                                     print("\n🤖 正在生成AI复盘分析...")
                                     review_text = self.hand_review_manager.perform_review(
