@@ -4,6 +4,8 @@
 """
 from typing import Optional, Callable, Dict, Any, List
 from pypokerengine.api.game import setup_config, start_poker
+import pyperclip
+
 
 from poker_assistant.engine.human_player import HumanPlayer
 from poker_assistant.engine.improved_ai_opponent import ImprovedAIOpponentPlayer as EnhancedAIOpponentPlayer
@@ -34,7 +36,9 @@ class GameController:
         self.game_config = config.get_game_config()
         self.ai_config = config.get_ai_config()
         self.renderer = GameRenderer()
-        self.input_handler = InputHandler(chat_callback=self._handle_chat, renderer=self.renderer, config=self.ai_config)
+        self.input_handler = InputHandler(chat_callback=self._handle_chat, 
+                                        chat_prompt_callback=self._get_chat_prompt_content,
+                                        renderer=self.renderer, config=self.ai_config)
         self.game_state = None
         self.human_player = None
         self.ai_players = []
@@ -116,9 +120,13 @@ class GameController:
         self.game_state = GameState(player_count, initial_stack)
         
         # 创建输入处理器
+        # 创建输入处理器
         self.input_handler = InputHandler(
             chat_callback=self._handle_chat if hasattr(self, '_handle_chat') else None,
+            chat_prompt_callback=self._get_chat_prompt_content if hasattr(self, '_get_chat_prompt_content') else None,
             renderer=self.renderer,
+            # 传递配置
+            config=self.ai_config,
         )
         
         # 创建人类玩家
@@ -224,10 +232,17 @@ class GameController:
                     return None
             return None
         
+        # 定义生成 Prompt 的回调
+        def get_ai_advice_prompt():
+            if self.ai_enabled:
+                return self._get_ai_advice_prompt_content(valid_actions, hole_card, round_state)
+            return "AI 未启用"
+
         # 获取用户输入（现在包含O选项）
         action, amount = self.input_handler.get_action(
             valid_actions, hole_card, round_state, 
-            ai_advice_callback=get_ai_advice if self.ai_enabled else None
+            ai_advice_callback=get_ai_advice if self.ai_enabled else None,
+            ai_prompt_callback=get_ai_advice_prompt if self.ai_enabled else None
         )
         
         # 保存输入处理器引用，用于后续功能（如切换AI思考显示）
@@ -278,7 +293,8 @@ class GameController:
                 self.shared_hole_cards[human_uuid] = hole_card
                 
                 # Button 位置轮转（PyPokerEngine 不会自动轮转）
-                # 找出所有还有筹码的玩家（淘汰的玩家不参与轮转）
+                # 找出所有还有筹码且状态为活跃的玩家（淘汰的玩家不参与轮转）
+                # 注意：PyPokerEngine会自动将筹码为0的玩家状态设为FOLDED
                 active_seats = [idx for idx, s in enumerate(seats) if s['stack'] > 0]
                 active_player_count = len(active_seats)
                 
@@ -381,6 +397,7 @@ class GameController:
                         # 显示交互提示
                         print("\n💡 操作选项:")
                         print("  按 [空格键] 查看AI复盘分析")
+                        print("  按 [C键]    复制 Review Prompt")
                         print("  按 [Enter键] 直接进入下一局")
                         print("  按 [Q键] 退出游戏")
                         
@@ -422,6 +439,23 @@ class GameController:
                                     # 分析完成后，提示继续
                                     print("\n💡 按 [Enter键] 进入下一局，或按 [Q键] 退出")
                                     
+                                elif key.lower() == 'c':  # C键复制Prompt
+                                    print("\n📋 正在生成并复制 Prompt...")
+                                    prompt = self.hand_review_manager.generate_review_prompt(
+                                        round_state=round_state,
+                                        winners=winners,
+                                        hand_info=hand_info,
+                                        final_hole_cards=final_hole_cards,
+                                        human_player_uuid=self.human_player.uuid
+                                    )
+                                    if prompt:
+                                        pyperclip.copy(prompt)
+                                        print("✅ Prompt 已复制到剪贴板！")
+                                    else:
+                                        print("❌ 生成 Prompt 失败")
+                                        
+                                    print("\n💡 按 [空格]复盘 [Enter]下一局 [C]复制Prompt [Q]退出")
+                                    
                                 elif key == '\r' or key == '\n':  # Enter键
                                     print("\n🔄 进入下一局...")
                                     break
@@ -433,16 +467,30 @@ class GameController:
                                     break
                                     
                                 else:
-                                    print(f"\n❌ 无效按键 '{key}'，请按空格键、Enter键或Q键")
+                                    print(f"\n❌ 无效按键 '{key}'，请按 [空格]复盘 [Enter]下一局 [C]复制 Prompt [Q]退出")
                                     
                             except (ImportError, OSError):
                                 # 如果无法使用终端控制，回退到简单输入
-                                print("\n💡 请输入操作: [空格]复盘 [回车]下一局 [Q]退出")
+                                print("\n💡 请输入操作: [空格]复盘 [回车]下一局 [C]复制Prompt [Q]退出")
                                 user_input = input().strip().lower()
                                 
                                 if user_input == '' or user_input == 'enter':
                                     print("\n🔄 进入下一局...")
                                     break
+                                elif user_input == 'c':
+                                    print("\n📋 正在生成并复制 Prompt...")
+                                    prompt = self.hand_review_manager.generate_review_prompt(
+                                        round_state=round_state,
+                                        winners=winners,
+                                        hand_info=hand_info,
+                                        final_hole_cards=final_hole_cards,
+                                        human_player_uuid=self.human_player.uuid
+                                    )
+                                    if prompt:
+                                        pyperclip.copy(prompt)
+                                        print("✅ Prompt 已复制到剪贴板！")
+                                    else:
+                                        print("❌ 生成 Prompt 失败")
                                 elif user_input == ' ' or user_input == 'space':
                                     print("\n🤖 正在生成AI复盘分析...")
                                     review_text = self.hand_review_manager.perform_review(
@@ -718,4 +766,76 @@ class GameController:
                 })
         
         return actions
+
+    def _get_chat_prompt_content(self, question: str, hole_card: list, 
+                    round_state: dict) -> str:
+        """获取聊天 Prompt 内容 (用于复制)"""
+        if not self.ai_enabled:
+            return "AI 功能未启用"
+            
+        try:
+             # 准备游戏上下文
+            game_context = {
+                "hole_cards": hole_card if hole_card else [],
+                "community_cards": round_state.get('community_card', []),
+                "street": round_state.get('street', ''),
+                "pot_size": round_state.get('pot', {}).get('main', {}).get('amount', 0),
+                "stack_size": self._get_my_stack(round_state)
+            }
+            
+            return self.chat_agent.generate_prompt(question, game_context)
+            
+        except Exception as e:
+            return f"生成 Prompt 失败: {str(e)}"
+
+    def _get_ai_advice_prompt_content(self, valid_actions: list, hole_card: list,
+                      round_state: dict) -> str:
+        """
+        获取 AI 建议 Prompt 内容 (用于复制)
+        """
+        if not self.ai_enabled:
+            return "AI 功能未启用"
+            
+        try:
+            # 提取必要信息
+            community_cards = round_state.get('community_card', [])
+            street = round_state.get('street', 'preflop')
+            pot_size = round_state.get('pot', {}).get('main', {}).get('amount', 0)
+            stack_size = self._get_my_stack(round_state)
+            
+            # 获取玩家位置
+            position = self._get_my_position(round_state)
+            
+            # 计算跟注金额
+            call_amount = 0
+            for action in valid_actions:
+                if action.get('action') == 'call':
+                    call_amount = action.get('amount', 0)
+                    break
+            
+            # 获取对手行动（规范化Check/Call）
+            opponent_actions = self._get_recent_actions(round_state)
+            
+            # 获取活跃对手列表
+            active_opponents = self._get_active_opponents(round_state)
+            
+            # 调用策略建议引擎
+            prompt = self.strategy_advisor.generate_prompt(
+                hole_cards=hole_card,
+                community_cards=community_cards,
+                street=street,
+                position=position,
+                pot_size=pot_size,
+                stack_size=stack_size,
+                call_amount=call_amount,
+                valid_actions=valid_actions,
+                opponent_actions=opponent_actions,
+                active_opponents=active_opponents
+            )
+            
+            return prompt
+            
+        except Exception as e:
+            return f"生成 Prompt 失败: {str(e)}"
+
 

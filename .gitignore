@@ -93,4 +93,7 @@ wheels/
 *.tmp
 .cache/
 
+#myenv
+myenv/
+
 
