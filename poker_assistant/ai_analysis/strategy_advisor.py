@@ -80,47 +80,19 @@ class StrategyAdvisor:
             建议结果字典
         """
         try:
-            # 格式化数据
-            hole_cards_str = format_cards(hole_cards)
-            community_cards_str = format_cards(community_cards) if community_cards else "无"
-            street_cn = get_street_name(street)
-            
-            # 格式化对手行动（传递当前底池大小用于计算下注尺度）
-            if opponent_actions and len(opponent_actions) > 0:
-                actions_str = self._format_opponent_actions(opponent_actions, pot_size)
-            else:
-                actions_str = "对手尚未行动"
-            
-            # 格式化可选行动
-            valid_actions_str = self._format_valid_actions(valid_actions)
-            
-            # 添加对手建模信息
-            opponent_info = ""
-            if self.opponent_modeler and active_opponents:
-                opponent_summaries = []
-                for opp_name in active_opponents:
-                    summary = self.opponent_modeler.get_opponent_summary(opp_name, detailed=True)
-                    opponent_summaries.append(summary)
-                if opponent_summaries:
-                    opponent_info = "\n\n【对手特点】\n" + "\n".join(opponent_summaries)
-            
-            # 构建 prompt
-            current_prompt = self.prompt_manager.format_template(
-                "strategy_advice",
-                hole_cards=hole_cards_str,
-                community_cards=community_cards_str,
-                street=street_cn,
+            # 获取 Prompt
+            current_prompt = self.generate_prompt(
+                hole_cards=hole_cards,
+                community_cards=community_cards,
+                street=street,
                 position=position,
                 pot_size=pot_size,
                 stack_size=stack_size,
                 call_amount=call_amount,
-                opponent_actions=actions_str,
-                valid_actions=valid_actions_str
+                valid_actions=valid_actions,
+                opponent_actions=opponent_actions,
+                active_opponents=active_opponents
             )
-            
-            # 添加对手信息
-            if opponent_info:
-                current_prompt += opponent_info
             
             # 构建消息列表（包含局内历史）
             messages = []
@@ -129,11 +101,6 @@ class StrategyAdvisor:
             history = list(self.context_manager.conversation_history)[-4:]
             for msg in history:
                 messages.append(msg)
-            
-            # 如果有历史，添加上下文提示
-            if history:
-                context_hint = "\n\n【上下文】你在本局之前已经给出过建议，请保持策略连贯性。"
-                current_prompt += context_hint
             
             # 添加当前请求
             messages.append({"role": "user", "content": current_prompt})
@@ -283,6 +250,79 @@ class StrategyAdvisor:
         
         return " / ".join(actions)
     
+    
+    def generate_prompt(self,
+                        hole_cards: List[str],
+                        community_cards: List[str],
+                        street: str,
+                        position: str,
+                        pot_size: int,
+                        stack_size: int,
+                        call_amount: int,
+                        valid_actions: List[Dict],
+                        opponent_actions: Optional[List[Dict]] = None,
+                        active_opponents: Optional[List[str]] = None) -> str:
+        """
+        生成策略建议 Prompt（不调用 API）
+        
+        Args:
+           同 get_advice
+        
+        Returns:
+            生成的 Prompt 字符串
+        """
+        # 格式化数据
+        hole_cards_str = format_cards(hole_cards)
+        community_cards_str = format_cards(community_cards) if community_cards else "无"
+        street_cn = get_street_name(street)
+        
+        # 格式化对手行动（传递当前底池大小用于计算下注尺度）
+        if opponent_actions and len(opponent_actions) > 0:
+            actions_str = self._format_opponent_actions(opponent_actions, pot_size)
+        else:
+            actions_str = "对手尚未行动"
+        
+        # 格式化可选行动
+        valid_actions_str = self._format_valid_actions(valid_actions)
+        
+        # 添加对手建模信息
+        opponent_info = ""
+        if self.opponent_modeler and active_opponents:
+            opponent_summaries = []
+            for opp_name in active_opponents:
+                summary = self.opponent_modeler.get_opponent_summary(opp_name, detailed=True)
+                opponent_summaries.append(summary)
+            if opponent_summaries:
+                opponent_info = "\n\n【对手特点】\n" + "\n".join(opponent_summaries)
+        
+        # 构建 prompt
+        current_prompt = self.prompt_manager.format_template(
+            "strategy_advice",
+            hole_cards=hole_cards_str,
+            community_cards=community_cards_str,
+            street=street_cn,
+            position=position,
+            pot_size=pot_size,
+            stack_size=stack_size,
+            call_amount=call_amount,
+            opponent_actions=actions_str,
+            valid_actions=valid_actions_str
+        )
+        
+        # 添加对手信息
+        if opponent_info:
+            current_prompt += opponent_info
+            
+        # 检查是否有历史（为了添加上下文提示）
+        # 注意：这里我们只是为了生成 Prompt，所以不再重新获取 history 列表来添加到 messages
+        # 但我们需要知道是否有 history 来添加 context_hint
+        history = list(self.context_manager.conversation_history)[-4:]
+        if history:
+            context_hint = "\n\n【上下文】你在本局之前已经给出过建议，请保持策略连贯性。"
+            current_prompt += context_hint
+            
+        return current_prompt
+
     def _fallback_advice(self, error: Exception, valid_actions: List[Dict]) -> Dict[str, Any]:
         """降级建议（当 API 失败时）"""
         return {

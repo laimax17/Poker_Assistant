@@ -55,17 +55,17 @@ class ChatAgent:
             if game_context:
                 self.context_manager.update_game_context(game_context)
             
-            # 获取上下文字符串
-            context_str = self.context_manager.get_game_context_string()
+            # 生成 Prompt (仅用于 API 调用)
+            # 构建消息列表
+            messages = []
             
-            # 构建完整的系统提示（包含游戏上下文）
+            # 使用 update_game_context 后的状态生成 prompt
+            # 注意: 这里我们重复了一点工作，但为了保持 generate_prompt 的独立性
+            context_str = self.context_manager.get_game_context_string()
             system_template = self.prompt_manager.load_template("chat_system")
             system_prompt = system_template.format(game_context=context_str)
             
-            # 构建消息列表
-            messages = [
-                {"role": "system", "content": system_prompt}
-            ]
+            messages.append({"role": "system", "content": system_prompt})
             
             # 添加历史对话（最近3轮）
             history = list(self.context_manager.conversation_history)[-6:]  # 3轮 = 6条消息
@@ -88,6 +88,29 @@ class ChatAgent:
         except Exception as e:
             return f"抱歉，暂时无法回答你的问题（{str(e)}）。请稍后再试。"
     
+    def generate_prompt(self, 
+                        user_question: str,
+                        game_context: Optional[Dict[str, Any]] = None) -> str:
+        """
+        生成完整的 Prompt 字符串 (用于复制)
+        包含了系统提示(含游戏上下文)和用户问题
+        """
+        # 更新游戏上下文（如果提供）
+        if game_context:
+            self.context_manager.update_game_context(game_context)
+        
+        # 获取上下文字符串
+        context_str = self.context_manager.get_game_context_string()
+        
+        # 构建完整的系统提示
+        system_template = self.prompt_manager.load_template("chat_system")
+        system_prompt = system_template.format(game_context=context_str)
+        
+        # 组合成单一字符串，方便复制
+        full_prompt = f"{system_prompt}\n\n---\n\nUser Question: {user_question}"
+        
+        return full_prompt
+
     def clear_history(self):
         """清除对话历史"""
         self.context_manager.clear_history()

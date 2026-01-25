@@ -4,24 +4,34 @@
 """
 from typing import Tuple, Optional, Dict, Any, Callable
 import sys
+import pyperclip
+
 
 
 class InputHandler:
     """输入处理器"""
     
-    def __init__(self, chat_callback: Optional[Callable] = None, renderer=None, config=None):
+    def __init__(self, chat_callback: Optional[Callable] = None, 
+                 chat_prompt_callback: Optional[Callable] = None,
+                 renderer=None, config=None):
         """
         Args:
             chat_callback: 处理聊天的回调函数
+            chat_prompt_callback: 获取聊天Prompt的回调函数
             renderer: 游戏渲染器，用于显示AI分析
+            config: 配置
         """
         self.chat_callback = chat_callback
+        self.chat_prompt_callback = chat_prompt_callback
         self.renderer = renderer
+        self.config = config
         self.chat_mode = False
         self.ai_thinking_toggle_callback = None  # AI思考显示切换回调
     
+    
     def get_action(self, valid_actions: list, hole_card: list, 
-                   round_state: dict, ai_advice_callback=None) -> Tuple[str, int]:
+                   round_state: dict, ai_advice_callback=None,
+                   ai_prompt_callback=None) -> Tuple[str, int]:
         """
         获取用户行动
         
@@ -30,6 +40,7 @@ class InputHandler:
             hole_card: 手牌
             round_state: 回合状态
             ai_advice_callback: AI建议回调函数，用于获取牌力分析
+            ai_prompt_callback: AI Prompt回调函数
         
         Returns:
             (action, amount) 元组
@@ -58,28 +69,56 @@ class InputHandler:
                     self._show_status(round_state)
                     continue
                 
+
                 elif user_input == 'O' or user_input == 'ADVICE':
                     # 获取AI牌力分析
                     if ai_advice_callback:
-                        try:
-                            # 显示loading状态
-                            print("\n⏳ 正在获取AI牌力分析...")
+                        # 询问用户操作
+                        print("\n💡 选择操作:")
+                        print("  [Enter] 获取 AI 分析")
+                        print("  [C]     复制 Prompt (用于 ChatGPT/Claude)")
+                        print("  [B]     返回")
+                        
+                        sub_choice = input("> ").strip().lower()
+                        
+                        if sub_choice == 'b':
+                            continue
                             
-                            advice = ai_advice_callback()
-                            if advice:
-                                # 使用renderer显示AI分析（如果有renderer）
-                                if self.renderer and hasattr(self.renderer, 'render_ai_advice'):
-                                    self.renderer.render_ai_advice(advice)
-                                else:
-                                    # 备用显示方式
-                                    print(f"\n🤖 AI分析: {advice}")
+                        elif sub_choice == 'c':
+                            # 复制 Prompt
+                            if ai_prompt_callback:
+                                try:
+                                    prompt_content = ai_prompt_callback()
+                                    pyperclip.copy(prompt_content)
+                                    print("\n✅ Prompt 已复制到剪贴板！")
+                                except Exception as e:
+                                    print(f"\n❌ 复制失败: {e}")
                             else:
-                                print("\n⚠️ 无法获取AI分析")
-                        except Exception as e:
-                            print(f"\n⚠️ 获取AI分析失败: {e}")
+                                print("\n❌ 无法获取 AI Prompt")
+                            continue
+                        
+                        else:
+                            # 默认获取分析
+                            try:
+                                # 显示loading状态
+                                print("\n⏳ 正在获取AI牌力分析...")
+                                
+                                advice = ai_advice_callback()
+                                if advice:
+                                    # 使用renderer显示AI分析（如果有renderer）
+                                    if self.renderer and hasattr(self.renderer, 'render_ai_advice'):
+                                        self.renderer.render_ai_advice(advice)
+                                    else:
+                                        # 备用显示方式
+                                        print(f"\n🤖 AI分析: {advice}")
+                                else:
+                                    print("\n⚠️ 无法获取AI分析")
+                            except Exception as e:
+                                print(f"\n⚠️ 获取AI分析失败: {e}")
                     else:
                         print("\n⚠️ AI功能未启用")
                     continue
+
                 
                 # 处理行动
                 elif user_input == 'F' or user_input == 'FOLD':
@@ -232,6 +271,29 @@ class InputHandler:
                 
                 # 调用聊天回调
                 if self.chat_callback:
+                    # 询问是否要复制 Prompt
+                    print("\n💡 选项: [Enter] 发送给AI  [C] 复制Prompt  [Q] 根据Prompt重新编辑")
+                    
+                    sub_opt = input("> ").strip().lower()
+                    
+                    if sub_opt == 'c':
+                         # 复制 Prompt
+                        if self.chat_prompt_callback:
+                            try:
+                                prompt_content = self.chat_prompt_callback(question, hole_card, round_state)
+                                pyperclip.copy(prompt_content)
+                                print("\n✅ 聊天 Prompt 已复制到剪贴板！")
+                            except Exception as e:
+                                print(f"\n❌ 复制失败: {e}")
+                        else:
+                            print("\n❌ 无法获取 AI Prompt")
+                        continue
+                        
+                    elif sub_opt == 'q':
+                        # 重新编辑（其实就是不发送，继续循环）
+                        continue
+                        
+                    # 发送给 AI
                     try:
                         response = self.chat_callback(question, hole_card, round_state)
                         print(f"\n🤖 AI: {response}")
